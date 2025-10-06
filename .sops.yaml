@@ -1,0 +1,62 @@
+# SOPS Configuration for Secrets Encryption
+# This file defines encryption rules for different file patterns
+
+creation_rules:
+  # =========================================================================
+  # Age Encryption (For offline/local encryption)
+  # =========================================================================
+  - path_regex: .*test-secret\.yaml$
+    encrypted_regex: ^(data|stringData|password|token|key|secret|apiKey)$
+    age: age1kvvklztmafuhxemfmtq2ewyecv5nsqn2vesfgrm5m7au9snum9cq8f3ene
+
+  # =========================================================================
+  # AWS KMS Encryption (Recommended for AWS deployments)
+  # =========================================================================
+  # - path_regex: clusters/production/.*\.yaml$
+  #   encrypted_regex: ^(data|stringData|password|token|key|secret|apiKey)$
+  #   kms: 'arn:aws:kms:us-east-1:ACCOUNT_ID:key/KEY_ID'
+    # Optional: Add multiple regions for HA
+    # kms: >-
+    #   arn:aws:kms:us-east-1:ACCOUNT_ID:key/KEY_ID,
+    #   arn:aws:kms:us-west-2:ACCOUNT_ID:key/KEY_ID
+
+  # =========================================================================
+  # Azure Key Vault (Alternative for Azure deployments)
+  # =========================================================================
+  # - path_regex: clusters/production/.*\.yaml$
+  #   encrypted_regex: ^(data|stringData|password|token|key|secret|apiKey)$
+  #   azure_keyvault: 'https://your-keyvault.vault.azure.net/keys/sops-key/version'
+
+  # =========================================================================
+  # GCP KMS (Alternative for GCP deployments)
+  # =========================================================================
+  # - path_regex: clusters/production/.*\.yaml$
+  #   encrypted_regex: ^(data|stringData|password|token|key|secret|apiKey)$
+  #   gcp_kms: 'projects/PROJECT_ID/locations/global/keyRings/sops/cryptoKeys/sops-key'
+
+  # =========================================================================
+  # Staging Environment (separate encryption key)
+  # =========================================================================
+  # - path_regex: clusters/staging/.*\.yaml$
+  #   encrypted_regex: ^(data|stringData|password|token|key|secret|apiKey)$
+  #   kms: 'arn:aws:kms:us-east-1:ACCOUNT_ID:key/STAGING_KEY_ID'
+
+  # =========================================================================
+  # Development Environment (can use Age for simplicity)
+  # =========================================================================
+  # - path_regex: clusters/dev/.*\.yaml$
+  #   encrypted_regex: ^(data|stringData|password|token|key|secret|apiKey)$
+  #   age: 'age1xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx'
+
+# Additional SOPS settings
+# Encrypt only specific fields (not the entire file)
+encrypted_regex: ^(data|stringData|password|token|key|secret|apiKey|cert|private.*|.*_key|.*_token)$
+
+# Suffix for encrypted files (optional)
+# encrypted_suffix: .enc.yaml
+
+# Mac-only metadata (for verification)
+mac_only_encrypted: false
+
+# Unencrypted fields (these will remain visible)
+unencrypted_regex: ^(kind|apiVersion|metadata|type)$

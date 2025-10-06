@@ -1,0 +1,153 @@
+# Example Terraform resource managed by tofu-controller
+# This demonstrates how to manage infrastructure via GitOps
+
+---
+apiVersion: source.toolkit.fluxcd.io/v1
+kind: GitRepository
+metadata:
+  name: infrastructure-repo
+  namespace: flux-system
+spec:
+  interval: 5m
+  url: https://github.com/YOUR-ORG/YOUR-REPO
+  ref:
+    branch: main
+  secretRef:
+    name: flux-system
+---
+apiVersion: infra.contrib.fluxcd.io/v1alpha2
+kind: Terraform
+metadata:
+  name: aws-eks-cluster
+  namespace: flux-system
+spec:
+  # Path to Terraform/OpenTofu code in the repository
+  path: ./infrastructure/terraform
+
+  # Source reference
+  sourceRef:
+    kind: GitRepository
+    name: infrastructure-repo
+    namespace: flux-system
+
+  # Reconciliation interval
+  interval: 10m
+
+  # Automatic plan approval (use with caution in production)
+  # For production, consider manual approval workflow
+  approvePlan: "auto"  # Change to "disable" for manual approval
+
+  # Destroy resources on deletion (use with extreme caution)
+  destroyResourcesOnDeletion: false
+
+  # Timeout for Terraform operations
+  timeout: 15m
+
+  # Service account for IRSA/Workload Identity
+  serviceAccountName: tofu-controller
+
+  # Runner pod template
+  runnerPodTemplate:
+    metadata:
+      labels:
+        app: terraform-runner
+    spec:
+      # Security context (restricted pod security)
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        fsGroup: 65532
+        seccompProfile:
+          type: RuntimeDefault
+
+      # Environment variables for Terraform
+      env:
+        - name: TF_ENCRYPTION_PASSPHRASE
+          valueFrom:
+            secretKeyRef:
+              name: terraform-encryption
+              key: passphrase
+
+        # AWS region configuration
+        - name: AWS_DEFAULT_REGION
+          value: "us-east-1"
+
+        # Enable detailed logs (optional)
+        - name: TF_LOG
+          value: "INFO"
+
+      # Resource limits
+      resources:
+        limits:
+          cpu: "2"
+          memory: 2Gi
+        requests:
+          cpu: "500m"
+          memory: 512Mi
+
+  # Variables passed to Terraform
+  vars:
+    - name: environment
+      value: production
+
+    - name: cluster_name
+      value: gitops-cluster
+
+  # Variables from secrets
+  varsFrom:
+    - kind: Secret
+      name: terraform-vars
+      varsKeys:
+        - aws_account_id
+        - region
+
+  # Outputs to write back to a ConfigMap/Secret
+  writeOutputsToSecret:
+    name: terraform-outputs
+    outputs:
+      - cluster_endpoint
+      - cluster_name
+
+  # Backend configuration override (optional)
+  backendConfig:
+    customConfiguration: |
+      backend "s3" {
+        bucket         = "terraform-state-bucket"
+        key            = "gitops/terraform.tfstate"
+        region         = "us-east-1"
+        encrypt        = true
+        dynamodb_table = "terraform-state-lock"
+        use_lockfile   = true
+      }
+
+  # Drift detection
+  enableInventory: true
+
+  # Retry configuration
+  retryInterval: 1m
+
+  # Dependency on other resources
+  dependsOn:
+    - name: vpc-configuration
+      namespace: flux-system
+
+  # Health checks and post-apply validation
+  healthChecks:
+    - type: tcp
+      address: "${cluster_endpoint}:443"
+      timeout: 30s
+
+  # Workspace configuration (for multi-environment)
+  # workspace: production
+
+  # CLI configuration
+  cliConfigSecretRef:
+    name: terraform-cli-config
+
+  # Force unlock (use with caution)
+  # forceUnlock: "LOCK_ID"
+
+  # Webhooks for notifications
+  # webhooks:
+  #   - url: "https://hooks.slack.com/services/YOUR/WEBHOOK/URL"
+  #     stage: post-apply

@@ -1,0 +1,72 @@
+# Kyverno Policy: Verify Flux Container Images
+# Ensures that Flux controller images are signed with valid signatures
+
+apiVersion: kyverno.io/v1
+kind: ClusterPolicy
+metadata:
+  name: verify-flux-images
+  annotations:
+    policies.kyverno.io/title: Verify Flux Images
+    policies.kyverno.io/category: Security, Software Supply Chain
+    policies.kyverno.io/severity: high
+    policies.kyverno.io/subject: Pod
+    policies.kyverno.io/description: >-
+      Verifies that Flux controller images are signed with Cosign
+      and validates the signature against the public key.
+spec:
+  validationFailureAction: Enforce
+  background: false
+  webhookTimeoutSeconds: 30
+
+  rules:
+    - name: verify-flux-controller-images
+      match:
+        any:
+          - resources:
+              kinds:
+                - Pod
+              namespaces:
+                - flux-system
+      verifyImages:
+        - imageReferences:
+            - "ghcr.io/fluxcd/*"
+          attestors:
+            - entries:
+                - keyless:
+                    subject: "https://github.com/fluxcd/*"
+                    issuer: "https://token.actions.githubusercontent.com"
+                    rekor:
+                      url: https://rekor.sigstore.dev
+          # Require signatures
+          required: true
+          # Verify image attestations
+          attestations:
+            - predicateType: https://slsa.dev/provenance/v1
+              attestors:
+                - entries:
+                    - keyless:
+                        subject: "https://github.com/fluxcd/*"
+                        issuer: "https://token.actions.githubusercontent.com"
+                        rekor:
+                          url: https://rekor.sigstore.dev
+
+    - name: verify-tofu-controller-images
+      match:
+        any:
+          - resources:
+              kinds:
+                - Pod
+              namespaces:
+                - flux-system
+      verifyImages:
+        - imageReferences:
+            - "ghcr.io/flux-iac/tofu-controller*"
+            - "ghcr.io/flux-iac/tf-runner*"
+          attestors:
+            - entries:
+                - keyless:
+                    subject: "https://github.com/flux-iac/*"
+                    issuer: "https://token.actions.githubusercontent.com"
+                    rekor:
+                      url: https://rekor.sigstore.dev
+          required: true

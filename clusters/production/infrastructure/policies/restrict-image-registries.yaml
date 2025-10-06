@@ -1,0 +1,65 @@
+# Kyverno Policy: Restrict Image Registries
+# Allows only trusted container registries
+
+apiVersion: kyverno.io/v1
+kind: ClusterPolicy
+metadata:
+  name: restrict-image-registries
+  annotations:
+    policies.kyverno.io/title: Restrict Image Registries
+    policies.kyverno.io/category: Security, Supply Chain
+    policies.kyverno.io/severity: high
+    policies.kyverno.io/subject: Pod
+    policies.kyverno.io/description: >-
+      Restricts container images to approved registries only.
+      Prevents pulling images from untrusted sources.
+spec:
+  validationFailureAction: Enforce
+  background: true
+
+  rules:
+    - name: validate-image-registry
+      match:
+        any:
+          - resources:
+              kinds:
+                - Pod
+      exclude:
+        any:
+          - resources:
+              namespaces:
+                - kube-system
+                - kube-public
+      validate:
+        message: >-
+          Container images must come from approved registries:
+          - ghcr.io
+          - registry.k8s.io
+          - docker.io (official images only)
+          - YOUR_PRIVATE_REGISTRY
+        foreach:
+          - list: "request.object.spec.containers[]"
+            pattern:
+              image: >-
+                ghcr.io/* | registry.k8s.io/* | docker.io/library/* |
+                YOUR_ACCOUNT_ID.dkr.ecr.*.amazonaws.com/* |
+                YOUR_REGISTRY.azurecr.io/* |
+                *.gcr.io/*
+
+    - name: require-image-tag
+      match:
+        any:
+          - resources:
+              kinds:
+                - Pod
+      exclude:
+        any:
+          - resources:
+              namespaces:
+                - kube-system
+      validate:
+        message: "Container images must not use 'latest' tag"
+        foreach:
+          - list: "request.object.spec.containers[]"
+            pattern:
+              image: "!*:latest"

@@ -1,0 +1,117 @@
+# Kyverno Policy: Require Security Context
+# Enforces Pod Security Standards (restricted profile)
+
+apiVersion: kyverno.io/v1
+kind: ClusterPolicy
+metadata:
+  name: require-security-context
+  annotations:
+    policies.kyverno.io/title: Require Security Context
+    policies.kyverno.io/category: Security, Pod Security Standards
+    policies.kyverno.io/severity: high
+    policies.kyverno.io/subject: Pod
+    policies.kyverno.io/description: >-
+      Requires Pods to run with a restricted security context following
+      Kubernetes Pod Security Standards.
+spec:
+  validationFailureAction: Enforce
+  background: true
+
+  rules:
+    - name: require-run-as-non-root
+      match:
+        any:
+          - resources:
+              kinds:
+                - Pod
+      exclude:
+        any:
+          - resources:
+              namespaces:
+                - kube-system
+                - kube-public
+                - kube-node-lease
+      validate:
+        message: "Pods must run as non-root user"
+        pattern:
+          spec:
+            securityContext:
+              runAsNonRoot: true
+
+    - name: require-drop-all-capabilities
+      match:
+        any:
+          - resources:
+              kinds:
+                - Pod
+      exclude:
+        any:
+          - resources:
+              namespaces:
+                - kube-system
+      validate:
+        message: "Containers must drop all capabilities"
+        foreach:
+          - list: "request.object.spec.containers[]"
+            pattern:
+              securityContext:
+                capabilities:
+                  drop:
+                    - ALL
+
+    - name: require-read-only-root-filesystem
+      match:
+        any:
+          - resources:
+              kinds:
+                - Pod
+      exclude:
+        any:
+          - resources:
+              namespaces:
+                - kube-system
+      validate:
+        message: "Containers must use read-only root filesystem"
+        foreach:
+          - list: "request.object.spec.containers[]"
+            pattern:
+              securityContext:
+                readOnlyRootFilesystem: true
+
+    - name: require-seccomp-profile
+      match:
+        any:
+          - resources:
+              kinds:
+                - Pod
+      exclude:
+        any:
+          - resources:
+              namespaces:
+                - kube-system
+      validate:
+        message: "Pods must define seccomp profile"
+        pattern:
+          spec:
+            securityContext:
+              seccompProfile:
+                type: RuntimeDefault
+
+    - name: disallow-privilege-escalation
+      match:
+        any:
+          - resources:
+              kinds:
+                - Pod
+      exclude:
+        any:
+          - resources:
+              namespaces:
+                - kube-system
+      validate:
+        message: "Privilege escalation is not allowed"
+        foreach:
+          - list: "request.object.spec.containers[]"
+            pattern:
+              securityContext:
+                allowPrivilegeEscalation: false

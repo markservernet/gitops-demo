@@ -1,0 +1,184 @@
+name: OpenTofu Apply (Merge to Main)
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - 'infrastructure/terraform/**'
+      - '.github/workflows/opentofu-apply.yml'
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: 'Environment to deploy'
+        required: true
+        default: 'production'
+        type: choice
+        options:
+          - production
+          - staging
+
+# Required for OIDC authentication
+permissions:
+  id-token: write   # Required for OIDC token generation
+  contents: read    # Required for checking out code
+  issues: write     # Required for creating deployment issues
+
+env:
+  TF_VERSION: '1.8.0'
+  WORKING_DIR: 'infrastructure/terraform'
+
+jobs:
+  apply:
+    name: OpenTofu Apply
+    runs-on: ubuntu-latest
+    # Production deployments require manual approval
+    environment:
+      name: ${{ github.event.inputs.environment || 'production' }}
+      url: https://console.aws.amazon.com/  # Update with your cloud console URL
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup OpenTofu
+        uses: opentofu/setup-opentofu@v1
+        with:
+          tofu_version: ${{ env.TF_VERSION }}
+
+      # =========================================================================
+      # AWS OIDC Authentication Example
+      # =========================================================================
+      - name: Configure AWS credentials (OIDC)
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: arn:aws:iam::${{ secrets.AWS_ACCOUNT_ID }}:role/GitHubActionsRole-Apply
+          aws-region: us-east-1
+          # Write access role for apply operations (least privilege)
+          # This role should have contributor access to resources
+
+      # =========================================================================
+      # Azure OIDC Authentication Example (Alternative)
+      # =========================================================================
+      # - name: Azure Login (OIDC)
+      #   uses: azure/login@v2
+      #   with:
+      #     client-id: ${{ secrets.AZURE_CLIENT_ID }}
+      #     tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+      #     subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+
+      # =========================================================================
+      # GCP OIDC Authentication Example (Alternative)
+      # =========================================================================
+      # - name: Authenticate to Google Cloud (OIDC)
+      #   uses: google-github-actions/auth@v2
+      #   with:
+      #     workload_identity_provider: 'projects/PROJECT_ID/locations/global/workloadIdentityPools/POOL_ID/providers/PROVIDER_ID'
+      #     service_account: 'github-actions-apply@PROJECT_ID.iam.gserviceaccount.com'
+
+      - name: OpenTofu Init
+        id: init
+        working-directory: ${{ env.WORKING_DIR }}
+        env:
+          TF_ENCRYPTION_PASSPHRASE: ${{ secrets.TF_ENCRYPTION_PASSPHRASE }}
+        run: tofu init
+
+      - name: OpenTofu Plan
+        id: plan
+        working-directory: ${{ env.WORKING_DIR }}
+        env:
+          TF_ENCRYPTION_PASSPHRASE: ${{ secrets.TF_ENCRYPTION_PASSPHRASE }}
+        run: |
+          tofu plan -no-color -out=tfplan
+          tofu show -no-color tfplan
+
+      - name: OpenTofu Apply
+        id: apply
+        working-directory: ${{ env.WORKING_DIR }}
+        env:
+          TF_ENCRYPTION_PASSPHRASE: ${{ secrets.TF_ENCRYPTION_PASSPHRASE }}
+        run: tofu apply -auto-approve tfplan
+
+      - name: Save State Backup
+        if: always()
+        working-directory: ${{ env.WORKING_DIR }}
+        env:
+          TF_ENCRYPTION_PASSPHRASE: ${{ secrets.TF_ENCRYPTION_PASSPHRASE }}
+        run: |
+          # Create backup of state file for disaster recovery
+          tofu state pull > state-backup-$(date +%Y%m%d-%H%M%S).json
+          echo "State backup created"
+
+      - name: Upload State Backup
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: state-backup-${{ github.sha }}
+          path: infrastructure/terraform/state-backup-*.json
+          retention-days: 30
+
+      - name: Update kubeconfig (for Kubernetes cluster)
+        if: success()
+        run: |
+          # Example for AWS EKS - adjust based on your cloud provider
+          # aws eks update-kubeconfig --name gitops-cluster --region us-east-1
+
+          # Example for Azure AKS
+          # az aks get-credentials --resource-group rg-name --name cluster-name
+
+          # Example for GCP GKE
+          # gcloud container clusters get-credentials cluster-name --region region
+          echo "Kubeconfig update placeholder - implement based on your cluster"
+
+      - name: Deploy Success Notification
+        if: success()
+        uses: actions/github-script@v7
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          script: |
+            github.rest.repos.createCommitStatus({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              sha: context.sha,
+              state: 'success',
+              description: 'Infrastructure deployment successful',
+              context: 'OpenTofu Apply'
+            });
+
+      - name: Deploy Failure Notification
+        if: failure()
+        uses: actions/github-script@v7
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          script: |
+            github.rest.repos.createCommitStatus({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              sha: context.sha,
+              state: 'failure',
+              description: 'Infrastructure deployment failed',
+              context: 'OpenTofu Apply'
+            });
+
+  post-deployment:
+    name: Post-Deployment Validation
+    runs-on: ubuntu-latest
+    needs: apply
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Validate Deployment
+        run: |
+          # Add post-deployment validation steps
+          # - Health checks
+          # - Smoke tests
+          # - Resource verification
+          echo "Post-deployment validation placeholder"
+
+      - name: Run Compliance Check
+        run: |
+          # Run compliance checks after deployment
+          # - Security posture validation
+          # - Cost optimization checks
+          # - Resource tagging compliance
+          echo "Compliance check placeholder"

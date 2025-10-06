@@ -1,0 +1,175 @@
+# tofu-controller Installation via HelmRelease
+# Manages OpenTofu resources in a GitOps manner
+
+---
+apiVersion: source.toolkit.fluxcd.io/v1beta2
+kind: HelmRepository
+metadata:
+  name: tofu-controller
+  namespace: flux-system
+spec:
+  interval: 24h
+  url: https://flux-iac.github.io/tofu-controller
+---
+apiVersion: helm.toolkit.fluxcd.io/v2beta1
+kind: HelmRelease
+metadata:
+  name: tofu-controller
+  namespace: flux-system
+spec:
+  interval: 30m
+  chart:
+    spec:
+      chart: tofu-controller
+      version: '0.16.x'  # Pin to specific version for production
+      sourceRef:
+        kind: HelmRepository
+        name: tofu-controller
+        namespace: flux-system
+      interval: 12h
+
+  # Install configuration
+  install:
+    crds: Create
+    remediation:
+      retries: 3
+
+  # Upgrade configuration
+  upgrade:
+    crds: CreateReplace
+    remediation:
+      retries: 3
+      remediateLastFailure: true
+    cleanupOnFail: true
+
+  # Values for tofu-controller
+  values:
+    # Image configuration
+    image:
+      repository: ghcr.io/flux-iac/tofu-controller
+      tag: v0.16.0  # Specify exact version
+
+    # Runner pod configuration
+    runner:
+      image:
+        repository: ghcr.io/flux-iac/tf-runner
+        tag: v0.16.0
+
+      # Security context for runners (restricted pod security)
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        fsGroup: 65532
+        capabilities:
+          drop:
+            - ALL
+        readOnlyRootFilesystem: true
+        allowPrivilegeEscalation: false
+        seccompProfile:
+          type: RuntimeDefault
+
+      # Resource limits for runner pods
+      resources:
+        limits:
+          cpu: 1000m
+          memory: 1Gi
+        requests:
+          cpu: 200m
+          memory: 256Mi
+
+      # Service account for runners (for IRSA/Workload Identity)
+      serviceAccount:
+        create: true
+        annotations:
+          # AWS IRSA example
+          eks.amazonaws.com/role-arn: arn:aws:iam::ACCOUNT_ID:role/tofu-controller-role
+          # Azure Workload Identity example
+          # azure.workload.identity/client-id: CLIENT_ID
+          # GCP Workload Identity example
+          # iam.gke.io/gcp-service-account: SERVICE_ACCOUNT@PROJECT_ID.iam.gserviceaccount.com
+
+    # Controller configuration
+    replicaCount: 1
+
+    # Security context for controller
+    securityContext:
+      runAsNonRoot: true
+      runAsUser: 65532
+      fsGroup: 65532
+      capabilities:
+        drop:
+          - ALL
+      readOnlyRootFilesystem: true
+      allowPrivilegeEscalation: false
+      seccompProfile:
+        type: RuntimeDefault
+
+    # Resource limits for controller
+    resources:
+      limits:
+        cpu: 1000m
+        memory: 1Gi
+      requests:
+        cpu: 100m
+        memory: 128Mi
+
+    # RBAC configuration
+    rbac:
+      create: true
+
+    # Service account for controller
+    serviceAccount:
+      create: true
+      name: tofu-controller
+
+    # Metrics and monitoring
+    metrics:
+      enabled: true
+      serviceMonitor:
+        enabled: false  # Enable if using Prometheus Operator
+
+    # Log level (info, debug, error)
+    logLevel: info
+
+    # Use pod subdomain resolution (required for GKE Autopilot)
+    usePodSubdomainResolution: false
+
+    # Cluster domain
+    clusterDomain: cluster.local
+
+    # Webhook configuration
+    webhook:
+      enabled: true
+      port: 9443
+
+    # Network policy
+    networkPolicy:
+      enabled: true
+      ingress:
+        - from:
+          - namespaceSelector: {}
+          ports:
+          - protocol: TCP
+            port: 30000  # gRPC port for runners
+
+    # Pod disruption budget
+    podDisruptionBudget:
+      enabled: true
+      minAvailable: 1
+
+    # Extra environment variables (for SOPS integration)
+    extraEnv:
+      - name: SOPS_AGE_KEY_FILE
+        value: /var/run/secrets/age/age.key
+
+    # Volume mounts for SOPS keys
+    extraVolumes:
+      - name: sops-age
+        secret:
+          secretName: sops-age
+          optional: true
+
+    extraVolumeMounts:
+      - name: sops-age
+        mountPath: /var/run/secrets/age
+        readOnly: true

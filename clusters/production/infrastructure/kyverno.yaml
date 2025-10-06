@@ -1,0 +1,121 @@
+# Kyverno Installation via HelmRelease
+# Policy enforcement engine for Kubernetes
+
+---
+apiVersion: source.toolkit.fluxcd.io/v1beta2
+kind: HelmRepository
+metadata:
+  name: kyverno
+  namespace: flux-system
+spec:
+  interval: 24h
+  url: https://kyverno.github.io/kyverno/
+---
+apiVersion: helm.toolkit.fluxcd.io/v2beta1
+kind: HelmRelease
+metadata:
+  name: kyverno
+  namespace: flux-system
+spec:
+  interval: 30m
+  chart:
+    spec:
+      chart: kyverno
+      version: '3.x'  # Pin to stable version
+      sourceRef:
+        kind: HelmRepository
+        name: kyverno
+        namespace: flux-system
+      interval: 12h
+
+  install:
+    crds: Create
+    remediation:
+      retries: 3
+
+  upgrade:
+    crds: CreateReplace
+    remediation:
+      retries: 3
+    cleanupOnFail: true
+
+  values:
+    # Replica count for HA
+    replicaCount: 2
+
+    # Security context
+    securityContext:
+      runAsNonRoot: true
+      runAsUser: 1000
+      fsGroup: 1000
+      capabilities:
+        drop:
+          - ALL
+      readOnlyRootFilesystem: true
+      allowPrivilegeEscalation: false
+      seccompProfile:
+        type: RuntimeDefault
+
+    # Resource limits
+    resources:
+      limits:
+        cpu: 1000m
+        memory: 512Mi
+      requests:
+        cpu: 100m
+        memory: 128Mi
+
+    # RBAC
+    rbac:
+      create: true
+      serviceAccount:
+        create: true
+
+    # Pod disruption budget
+    podDisruptionBudget:
+      enabled: true
+      minAvailable: 1
+
+    # Admission controller configuration
+    admissionController:
+      enabled: true
+      replicas: 2
+
+    # Background controller configuration
+    backgroundController:
+      enabled: true
+
+    # Reports controller configuration
+    reportsController:
+      enabled: true
+
+    # Metrics
+    metricsService:
+      enabled: true
+
+    # Webhooks
+    webhooks:
+      - name: mutate
+        namespaceSelector:
+          matchExpressions:
+            - key: kubernetes.io/metadata.name
+              operator: NotIn
+              values:
+                - kube-system
+                - flux-system
+      - name: validate
+        namespaceSelector:
+          matchExpressions:
+            - key: kubernetes.io/metadata.name
+              operator: NotIn
+              values:
+                - kube-system
+
+    # Extra arguments
+    extraArgs:
+      - --enablePolicyException=true
+      - --loggingFormat=json
+
+    # Network policies
+    networkPolicy:
+      enabled: true

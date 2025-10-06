@@ -1,0 +1,21 @@
+{
+  "permissions": {
+    "allow": [
+      "WebSearch",
+      "WebFetch(domain:docs.nats.io)",
+      "WebFetch(domain:fluxcd.io)",
+      "WebFetch(domain:opentofu.org)",
+      "Bash(kubectl version:*)",
+      "Bash(az:*)",
+      "Bash(flux:*)",
+      "Bash(tofu:*)",
+      "Bash(sops:*)",
+      "Bash(gh:*)",
+      "Bash(kubectl get pods:*)",
+      "Bash(k3d cluster:*)",
+      "Bash(kubectl get:*)"
+    ],
+    "deny": [],
+    "ask": []
+  }
+}

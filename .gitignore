@@ -1,0 +1,74 @@
+# OpenTofu / Terraform
+**/.terraform/*
+*.tfstate
+*.tfstate.*
+*.tfvars
+*.tfplan
+crash.log
+crash.*.log
+override.tf
+override.tf.json
+*_override.tf
+*_override.tf.json
+.terraformrc
+terraform.rc
+
+# State backups
+state-backup-*.json
+
+# SOPS / Age keys (NEVER commit private keys)
+age.key
+*.agekey
+*.asc
+*.gpg
+!*.enc.*
+!*.sops.*
+
+# Sensitive environment files
+.env
+.env.local
+.env.*.local
+*.pem
+*.key
+*.crt
+credentials.json
+
+# IDE / Editor files
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+.DS_Store
+Thumbs.db
+
+# Kubeconfig (may contain sensitive data)
+kubeconfig
+*.kubeconfig
+
+# Flux generated files (if bootstrapping locally)
+clusters/**/gotk-components.yaml
+
+# GitHub Actions local testing
+.act/
+
+# Logs
+*.log
+
+# Temporary files
+tmp/
+temp/
+*.tmp
+
+# OS files
+.DS_Store
+.DS_Store?
+._*
+.Spotlight-V100
+.Trashes
+ehthumbs.db
+Desktop.ini
+
+# Backup files
+*.bak
+*.backup

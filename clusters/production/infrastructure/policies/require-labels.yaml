@@ -1,0 +1,45 @@
+# Kyverno Policy: Require Labels
+# Enforces standard labels for resources
+
+apiVersion: kyverno.io/v1
+kind: ClusterPolicy
+metadata:
+  name: require-labels
+  annotations:
+    policies.kyverno.io/title: Require Labels
+    policies.kyverno.io/category: Best Practices
+    policies.kyverno.io/severity: medium
+    policies.kyverno.io/subject: Pod, Deployment, Service
+    policies.kyverno.io/description: >-
+      Requires resources to have standard labels for proper
+      organization and cost tracking.
+spec:
+  validationFailureAction: Audit  # Start with Audit, change to Enforce when ready
+  background: true
+
+  rules:
+    - name: check-required-labels
+      match:
+        any:
+          - resources:
+              kinds:
+                - Deployment
+                - StatefulSet
+                - DaemonSet
+                - Service
+      exclude:
+        any:
+          - resources:
+              namespaces:
+                - kube-system
+                - kube-public
+                - flux-system
+      validate:
+        message: "Resources must have required labels: app, environment, team, managed-by"
+        pattern:
+          metadata:
+            labels:
+              app: "?*"
+              environment: "production | staging | dev"
+              team: "?*"
+              managed-by: "flux"
